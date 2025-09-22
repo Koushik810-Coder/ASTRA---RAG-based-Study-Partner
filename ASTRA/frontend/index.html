@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASTRA - Adaptive Study Tutor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .result-card {
+            background-color: #1a202c;
+            border: 1px solid #2d3748;
+            border-radius: 0.5rem;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .quiz-option {
+            background-color: #2d3748;
+            border: 1px solid #4a5568;
+        }
+        .quiz-option:hover {
+            background-color: #4a5568;
+        }
+        .correct-answer {
+            background-color: #2f855a;
+            color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200">
+
+    <div class="container mx-auto max-w-4xl p-4 sm:p-6 md:p-8">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-white tracking-tight">ASTRA</h1>
+            <p class="text-gray-400 mt-2 text-lg">Adaptive Study Tutor for Real-time Assistance</p>
+        </header>
+
+        <main>
+            <!-- Upload Section -->
+            <section id="upload-section" class="mb-8">
+                <div id="drop-zone" class="flex flex-col items-center justify-center w-full p-8 border-2 border-dashed border-gray-600 rounded-lg cursor-pointer bg-gray-800 hover:bg-gray-700 transition-colors">
+                    <svg class="w-10 h-10 mb-4 text-gray-400" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 13h3a3 3 0 0 0 0-6h-.025A5.56 5.56 0 0 0 16 6.5 5.5 5.5 0 0 0 5.207 5.021C5.137 5.017 5.071 5 5 5a4 4 0 0 0 0 8h2.167M10 15V6m0 0L8 8m2-2 2 2"/></svg>
+                    <p class="mb-2 text-sm text-gray-400"><span class="font-semibold">Click to upload</span> or drag and drop</p>
+                    <p class="text-xs text-gray-500">PDF documents only</p>
+                    <label for="file-input" class="sr-only">Upload PDF document</label>
+                    <input id="file-input" type="file" class="hidden" accept=".pdf" title="Upload PDF document" placeholder="Select a PDF file" />
+                </div>
+                <div id="upload-status" class="text-center mt-4 text-gray-400"></div>
+            </section>
+
+            <!-- Interaction Section -->
+            <section id="interaction-section" class="hidden">
+                <div class="bg-gray-800 border border-gray-700 rounded-lg p-4 mb-6 text-center">
+                    <p>Ready to analyze: <span id="filename" class="font-semibold text-cyan-400"></span></p>
+                    <button id="upload-new-btn" class="mt-2 text-sm text-cyan-500 hover:underline">Upload a different document</button>
+                </div>
+                
+                <!-- Query Form -->
+                <form id="query-form" class="mb-6">
+                    <label for="query-input" class="block mb-2 text-sm font-medium text-gray-300">Ask a question</label>
+                    <div class="relative">
+                         <input type="text" id="query-input" class="block w-full p-4 text-sm text-white border border-gray-600 rounded-lg bg-gray-700 focus:ring-cyan-500 focus:border-cyan-500" placeholder="What is the main conclusion of the document?" required>
+                         <button type="submit" class="text-white absolute end-2.5 bottom-2.5 bg-cyan-600 hover:bg-cyan-700 focus:ring-4 focus:outline-none focus:ring-cyan-800 font-medium rounded-lg text-sm px-4 py-2 transition-colors">Ask</button>
+                    </div>
+                </form>
+
+                <!-- Action Buttons -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <button id="summarize-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors">Generate Summary</button>
+                    <button id="quiz-btn" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors">Create a Quiz</button>
+                </div>
+            </section>
+            
+            <!-- Results Section -->
+            <section id="results-section" class="mt-8">
+                <!-- Dynamic content will be injected here -->
+            </section>
+
+        </main>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://127.0.0.1:8000';
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const uploadStatus = document.getElementById('upload-status');
+        const uploadSection = document.getElementById('upload-section');
+        const interactionSection = document.getElementById('interaction-section');
+        const filenameSpan = document.getElementById('filename');
+        const uploadNewBtn = document.getElementById('upload-new-btn');
+        
+        const queryForm = document.getElementById('query-form');
+        const queryInput = document.getElementById('query-input');
+        const summarizeBtn = document.getElementById('summarize-btn');
+        const quizBtn = document.getElementById('quiz-btn');
+        const resultsSection = document.getElementById('results-section');
+
+        // File Upload Logic
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => handleFileUpload(e.target.files[0]));
+        
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        dropZone.addEventListener('dragenter', () => dropZone.classList.add('border-cyan-500', 'bg-gray-700'));
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-cyan-500', 'bg-gray-700'));
+        dropZone.addEventListener('drop', (e) => {
+            dropZone.classList.remove('border-cyan-500', 'bg-gray-700');
+            handleFileUpload(e.dataTransfer.files[0]);
+        });
+        
+        uploadNewBtn.addEventListener('click', () => {
+             interactionSection.classList.add('hidden');
+             uploadSection.classList.remove('hidden');
+             resultsSection.innerHTML = '';
+             uploadStatus.textContent = '';
+             fileInput.value = '';
+        });
+
+        async function handleFileUpload(file) {
+            if (!file || file.type !== 'application/pdf') {
+                uploadStatus.textContent = 'Please select a PDF file.';
+                uploadStatus.classList.add('text-red-500');
+                return;
+            }
+
+            uploadStatus.textContent = `Uploading ${file.name}...`;
+            uploadStatus.classList.remove('text-red-500');
+
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            try {
+                showLoading('Processing document...');
+                const response = await fetch(`${API_BASE_URL}/upload`, {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                resultsSection.innerHTML = ''; // Clear processing message
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Upload failed');
+                }
+
+                const result = await response.json();
+                uploadSection.classList.add('hidden');
+                interactionSection.classList.remove('hidden');
+                filenameSpan.textContent = result.filename;
+                uploadStatus.textContent = `Successfully added ${result.chunks_added} chunks.`;
+
+            } catch (error) {
+                displayError(`Error: ${error.message}`);
+                uploadStatus.textContent = 'Upload failed. Please try again.';
+            }
+        }
+
+        // API Interaction Logic
+        queryForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            showLoading('Searching for an answer...');
+            try {
+                const formData = new FormData();
+                formData.append('query', query);
+                const response = await fetch(`${API_BASE_URL}/query`, {
+                    method: 'POST',
+                    body: formData,
+                });
+                if (!response.ok) {
+                   const error = await response.json();
+                   throw new Error(error.detail || 'Query failed');
+                }
+                const data = await response.json();
+                displayAnswer(data);
+            } catch (error) {
+                displayError(error.message);
+            }
+            queryInput.value = '';
+        });
+        
+        summarizeBtn.addEventListener('click', async () => {
+            showLoading('Generating summary...');
+             try {
+                const response = await fetch(`${API_BASE_URL}/summarize`, { method: 'POST' });
+                if (!response.ok) {
+                   const error = await response.json();
+                   throw new Error(error.detail || 'Summarization failed');
+                }
+                const data = await response.json();
+                displaySummary(data);
+            } catch (error) {
+                displayError(error.message);
+            }
+        });
+        
+        quizBtn.addEventListener('click', async () => {
+            showLoading('Creating your quiz...');
+            try {
+                const response = await fetch(`${API_BASE_URL}/generate-quiz`, { method: 'POST' });
+                if (!response.ok) {
+                   const error = await response.json();
+                   throw new Error(error.detail || 'Quiz generation failed');
+                }
+                const data = await response.json();
+                displayQuiz(data);
+            } catch (error) {
+                displayError(error.message);
+            }
+        });
+
+        // Display Logic
+        function showLoading(message) {
+            resultsSection.innerHTML = `
+                <div class="result-card text-center text-gray-400">
+                    <div class="flex justify-center items-center">
+                        <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>${message}</span>
+                    </div>
+                </div>`;
+        }
+
+        function displayError(message) {
+             resultsSection.innerHTML = `
+                <div class="result-card border-red-500 bg-red-900/20">
+                    <h3 class="text-lg font-semibold text-red-400 mb-2">An Error Occurred</h3>
+                    <p class="text-red-300">${message}</p>
+                </div>`;
+        }
+        
+        function displayAnswer(data) {
+            resultsSection.innerHTML = `
+                <div class="result-card">
+                    <h3 class="text-lg font-semibold text-cyan-400 mb-2">Answer</h3>
+                    <p class="text-gray-300 whitespace-pre-wrap">${data.answer}</p>
+                </div>`;
+        }
+
+        function displaySummary(data) {
+            resultsSection.innerHTML = `
+                <div class="result-card">
+                    <h3 class="text-lg font-semibold text-indigo-400 mb-2">Document Summary</h3>
+                    <p class="text-gray-300 whitespace-pre-wrap">${data.summary}</p>
+                </div>`;
+        }
+        
+        function displayQuiz(quizData) {
+            let quizHtml = `
+                <div class="result-card">
+                    <h3 class="text-lg font-semibold text-purple-400 mb-4">Quiz Time!</h3>
+                    <div class="space-y-6">
+            `;
+
+            quizData.forEach((q, index) => {
+                quizHtml += `
+                    <div id="question-${index}">
+                        <p class="font-medium mb-3">${index + 1}. ${q.question}</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            ${q.options.map(opt => `<button class="quiz-option text-left p-3 rounded-md transition-colors text-sm">${opt}</button>`).join('')}
+                        </div>
+                        <div class="mt-3">
+                            <button class="text-xs text-cyan-500 hover:underline show-answer-btn">Show Answer</button>
+                            <p class="hidden text-sm mt-1 correct-answer-text">Correct Answer: <span class="font-semibold">${q.answer}</span></p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            quizHtml += '</div></div>';
+            resultsSection.innerHTML = quizHtml;
+            
+            // Add event listeners to new quiz buttons
+            document.querySelectorAll('.show-answer-btn').forEach((btn, index) => {
+                btn.addEventListener('click', () => {
+                    const questionDiv = document.getElementById(`question-${index}`);
+                    const answerText = questionDiv.querySelector('.correct-answer-text');
+                    const options = questionDiv.querySelectorAll('.quiz-option');
+                    const correctAnswer = quizData[index].answer;
+
+                    answerText.classList.remove('hidden');
+                    btn.classList.add('hidden');
+
+                    options.forEach(opt => {
+                        if (opt.textContent === correctAnswer) {
+                            opt.classList.add('correct-answer');
+                        }
+                    });
+                });
+            });
+        }
+    </script>
+</body>
+</html>
+
